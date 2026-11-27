@@ -50,6 +50,7 @@ struct SeguimientoPantalla: View {
     @Environment(\.dismiss) private var cerrar
     @State private var llamar = false
     @State private var detalle = false
+    @State private var abierta = true
 
     /// La ruta de c12 en puntos del diseño (390 de ancho).
     static let ruta: [CGPoint] = [CGPoint(x: 96, y: 130), CGPoint(x: 150, y: 170), CGPoint(x: 120, y: 210), CGPoint(x: 200, y: 260),
@@ -62,23 +63,25 @@ struct SeguimientoPantalla: View {
     var body: some View {
         GeometryReader { g in
             let e = g.size.width / 390
-            let altoHoja: CGFloat = pedido.estado == .llego ? 470 : (pedido.estado == .enCamino ? 420 : 452)
+            // El mapa va de fondo (a pantalla completa) y no estira el alto: la hoja queda apoyada abajo de todo.
             ZStack(alignment: .top) {
-                mapa(e: e)
-                    .frame(width: g.size.width, height: max(320, g.size.height + g.safeAreaInsets.top - altoHoja + 60))
-                    .clipped()
-                    .ignoresSafeArea(edges: .top)
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    HojaArrastrable(abierta: $abierta, altoMaximo: g.size.height * 0.64) { hojaFija } resto: { hojaResto }
+                }
                 HStack {
                     Redondo("atras", etiqueta: "Cerrar") { cerrar() }
                     Spacer()
                     Redondo("ayuda", etiqueta: "Ayuda con el pedido") { ir(.ayuda) }
                 }
                 .padding(.horizontal, 16).padding(.top, 2)
-                VStack {
-                    Spacer()
-                    HojaInferior { hoja }
-                        .frame(minHeight: min(altoHoja, g.size.height * 0.62), alignment: .top)
-                }
+            }
+            .frame(width: g.size.width, height: g.size.height)
+            .background(alignment: .top) {
+                mapa(e: e)
+                    .frame(width: g.size.width, height: g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom)
+                    .clipped()
+                    .ignoresSafeArea()
             }
         }
         .background(Color.fondo)
@@ -137,11 +140,21 @@ struct SeguimientoPantalla: View {
 
     // MARK: - Hoja
 
-    @ViewBuilder private var hoja: some View {
+    /// Lo que se ve con la hoja compacta: el estado, la hora y el avance.
+    @ViewBuilder private var hojaFija: some View {
         switch pedido.estado {
-        case .confirmado, .preparando: preparando
-        case .enCamino: enCamino
-        default: llego
+        case .confirmado, .preparando: preparandoFija
+        case .enCamino: enCaminoFija
+        default: llegoFija
+        }
+    }
+
+    /// Lo que suma la hoja abierta.
+    @ViewBuilder private var hojaResto: some View {
+        switch pedido.estado {
+        case .confirmado, .preparando: preparandoResto
+        case .enCamino: enCaminoResto
+        default: llegoResto
         }
     }
 
@@ -158,7 +171,7 @@ struct SeguimientoPantalla: View {
         }
     }
 
-    private var preparando: some View {
+    private var preparandoFija: some View {
         VStack(alignment: .leading, spacing: 0) {
             encabezado(pedido.estado == .confirmado ? "El local lo está viendo" : "Está en el horno", "llega más o menos")
             Pasos(estado: pedido.estado).padding(.top, 14)
@@ -169,8 +182,13 @@ struct SeguimientoPantalla: View {
                 }
             }
             .padding(.top, 8)
+        }
+    }
+
+    private var preparandoResto: some View {
+        VStack(alignment: .leading, spacing: 0) {
             Foto(nombre: "zum-foto-cocina").frame(height: 96).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .padding(.top, 12)
+                .padding(.top, 2)
                 .accessibilityLabel("La cocina del local")
             HStack(spacing: 12) {
                 if let l = local { LogoVista(logo: l.logo) }
@@ -197,10 +215,33 @@ struct SeguimientoPantalla: View {
         "Mi pedido de \(local?.nombre ?? "zum") llega a las " + horaLlega + ". Código de entrega: " + pedido.numero + "."
     }
 
-    private var enCamino: some View {
+    private var enCaminoFija: some View {
         VStack(alignment: .leading, spacing: 0) {
             encabezado("Va en camino", "llega")
             Pasos(estado: .enCamino, avance: max(0.12, pedido.recorrido)).padding(.top, 14)
+        }
+        .task(id: pedido.id) {
+            while !Task.isCancelled {
+                await estado.cargarMensajes(pedido.id)
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    /// «Moto roja · AB 123 CD»: si baja de renglón, corta en el «·», nunca dentro de la patente.
+    private var vehiculoSinCortes: String {
+        (pedido.repartidor?.vehiculo ?? "").components(separatedBy: " · ")
+            .map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }
+            .joined(separator: " · ")
+    }
+
+    private var cantidadProductos: String {
+        let n = pedido.items.reduce(0) { $0 + $1.cantidad }
+        return n == 1 ? "1\u{00A0}producto" : "\(n)\u{00A0}productos"
+    }
+
+    private var enCaminoResto: some View {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 Avatar(iniciales: pedido.repartidor?.iniciales ?? "", tono: 0, foto: pedido.repartidor?.foto, tamano: 52)
                 VStack(alignment: .leading, spacing: 1) {
@@ -211,14 +252,16 @@ struct SeguimientoPantalla: View {
                             Text(Formato.estrellas(pedido.repartidor?.estrellas ?? 5)).font(.txt(13, 700)).foregroundStyle(Color.texto)
                         }
                     }
-                    Text(pedido.repartidor?.vehiculo ?? "").font(.txt(13)).foregroundStyle(Color.sec).lineLimit(1)
+                    // La patente entera: si no entra en un renglón, baja al siguiente.
+                    Text(vehiculoSinCortes).font(.txt(13)).foregroundStyle(Color.sec)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 Redondo("charla", etiqueta: "Escribirle a " + nombreRep) { ir(.chat) }
                     .overlay(alignment: .topTrailing) { if hayNuevos { Circle().fill(Color.tomateBoton).frame(width: 12, height: 12).offset(x: -4, y: 4) } }
                 Redondo("tel", etiqueta: "Llamar a " + nombreRep) { llamar = true }
             }
-            .padding(.horizontal, 14).padding(.vertical, 12).caja().padding(.top, 16)
+            .padding(.horizontal, 14).padding(.vertical, 12).caja().padding(.top, 4)
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Tu código de entrega").font(.tit(15)).foregroundStyle(Color.texto)
@@ -235,7 +278,7 @@ struct SeguimientoPantalla: View {
                 HStack(spacing: 10) {
                     if let l = local { LogoVista(logo: l.logo, tamano: 30, aro: 0, conSombra: false) }
                     Text((local?.nombre ?? "") + " · ").font(.txt(14.5, 700)).foregroundStyle(Color.texto)
-                        + Text("\(pedido.items.reduce(0) { $0 + $1.cantidad }) productos").font(.txt(14.5, 700)).foregroundStyle(Color.sec)
+                        + Text(cantidadProductos).font(.txt(14.5, 700)).foregroundStyle(Color.sec)
                     Spacer()
                     HStack(spacing: 2) { Text("Ver").font(.txt(14.5, 800)); Icono("sig", tamano: 18) }.foregroundStyle(Color.tomateTexto)
                 }
@@ -244,17 +287,11 @@ struct SeguimientoPantalla: View {
             .buttonStyle(.plain)
             .padding(.top, 12).padding(.bottom, 8)
         }
-        .task(id: pedido.id) {
-            while !Task.isCancelled {
-                await estado.cargarMensajes(pedido.id)
-                try? await Task.sleep(for: .seconds(2))
-            }
-        }
     }
 
     private var hayNuevos: Bool { (estado.mensajes[pedido.id]?.last.map { !$0.deMi && !$0.sistema }) ?? false }
 
-    private var llego: some View {
+    private var llegoFija: some View {
         VStack(spacing: 0) {
             Icono("bolsa", tamano: 44).foregroundStyle(Color.choco)
                 .frame(width: 84, height: 84).background(Circle().fill(Color.mostaza))
@@ -273,7 +310,13 @@ struct SeguimientoPantalla: View {
             }
             .padding(.top, 20)
             .accessibilityElement().accessibilityLabel("Código " + pedido.numero.map(String.init).joined(separator: " "))
-            Text("Con el código sabemos que te llegó a vos.").font(.txt(13)).foregroundStyle(Color.sec).padding(.top, 12)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var llegoResto: some View {
+        VStack(spacing: 0) {
+            Text("Con el código sabemos que te llegó a vos.").font(.txt(13)).foregroundStyle(Color.sec).padding(.top, 2)
             HStack(spacing: 10) {
                 Button { ir(.chat) } label: { Label { Text("Escribirle") } icon: { Icono("charla", tamano: 20) } }.buttonStyle(.secundario)
                 Button { llamar = true } label: { Label { Text("Llamar") } icon: { Icono("tel", tamano: 20) } }.buttonStyle(.secundario)

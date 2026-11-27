@@ -204,6 +204,31 @@ final class PantallasTests: XCTestCase {
     func testInicioConPedido() { montar(InicioPantalla(), enCurso: .enCamino) }
     func testInicioNuevo() { montar(InicioPantalla(), nueva: true) }
     func testTour() { montar(TourVista {}) }
+    func testTourLetraGrande() { montar(TourVista {}.dynamicTypeSize(.xxLarge)) }
+
+    /// El recorrido se presenta en la raíz (arriba de la barra de pestañas), no adentro de Inicio.
+    func testRecorridoEnLaRaiz() {
+        let d = UserDefaults.standard
+        let antes = d.bool(forKey: "tourVisto")
+        defer { d.set(antes, forKey: "tourVisto") }
+        d.set(false, forKey: "tourVisto")
+        Medidas.recorridoEnLaRaiz = false
+        montar(InicioPantalla(), segundos: 1.2)
+        XCTAssertFalse(Medidas.recorridoEnLaRaiz, "Inicio no tiene que presentar el recorrido")
+        d.set(false, forKey: "tourVisto")
+        montar(AppPrincipal(), segundos: 1.2)
+        XCTAssertTrue(Medidas.recorridoEnLaRaiz, "AppPrincipal presenta el recorrido sobre las pestañas")
+    }
+
+    /// El contenido de cada pestaña termina arriba de la barra: el final del scroll no queda tapado.
+    func testContenidoArribaDeLaBarra() {
+        Medidas.margenInferior = [:]
+        montar(AppPrincipal())
+        for p in Pestana.allCases {
+            let m = Medidas.margenInferior[p] ?? 0
+            XCTAssertGreaterThanOrEqual(m, BarraPestanas.alto, "\(p.nombre): el contenido queda debajo de la barra")
+        }
+    }
     func testCategoria() { montar(CategoriaPantalla(categoriaID: "pizza")) }
     func testCercanos() { montar(CercanosPantalla()) }
     func testFavoritos() { montar(FavoritosPantalla()) }

@@ -7,8 +7,6 @@ struct InicioPantalla: View {
     @Environment(Estado.self) private var estado
     @State private var desplazado = false
     @State private var elegirDireccion = false
-    @AppStorage("tourVisto") private var tourVisto = false
-    @State private var tour = false
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -44,18 +42,10 @@ struct InicioPantalla: View {
             }
             .refreshable { await estado.cargar() }
             if desplazado { mini.transition(.move(edge: .top).combined(with: .opacity)) }
-            if tour { TourVista { withAnimation(.easeOut(duration: 0.25)) { tour = false } }.transition(.opacity).zIndex(5) }
         }
         .background(Color.fondo)
         .sheet(isPresented: $elegirDireccion) {
             ElegirDireccionHoja().presentationDetents([.medium]).presentationCornerRadius(28).presentationBackground(Color.fondo)
-        }
-        .task {
-            if (!tourVisto && Arranque.pantalla == nil) || Arranque.pantalla == "tour" {
-                tourVisto = true
-                try? await Task.sleep(for: .milliseconds(600))
-                withAnimation(.easeOut(duration: 0.3)) { tour = true }
-            }
         }
     }
 
@@ -408,43 +398,5 @@ struct ElegirDireccionHoja: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 20)
-    }
-}
-
-/// El recorrido corto la primera vez (tres ideas, poco texto).
-struct TourVista: View {
-    let alTerminar: () -> Void
-    @State private var paso = 0
-    private let pasos: [(String, String, String)] = [
-        ("Lo de tu barrio, al precio del mostrador.", "Sin cargos escondidos: sólo el envío y la propina, que va entera.", "zum-cat-pizza"),
-        ("Seguilo en vivo.", "Mirá la moto en el mapa y hablá con quien te lo trae.", "zum-foto-moto-noche"),
-        ("Pidan juntos.", "Mandá un link: cada uno elige lo suyo y paga su parte.", "zum-foto-amigos"),
-    ]
-
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            Color.choco.opacity(0.45).ignoresSafeArea().onTapGesture(perform: alTerminar)
-            VStack(alignment: .leading, spacing: 0) {
-                Foto(nombre: pasos[paso].2).frame(height: 170).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .id(paso).transition(.opacity)
-                Titulo(pasos[paso].0, tamano: 24).padding(.top, 16).id("t\(paso)")
-                Text(pasos[paso].1).parrafo().padding(.top, 6)
-                HStack {
-                    Puntos(total: 3, actual: paso)
-                    Spacer()
-                    Button("Saltar", action: alTerminar).font(.txt(15, 800)).foregroundStyle(Color.sec).frame(minHeight: 44)
-                    Button(paso == 2 ? "Empezar" : "Siguiente") {
-                        Haptico.tocar()
-                        if paso == 2 { alTerminar() } else { withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { paso += 1 } }
-                    }
-                    .buttonStyle(.zum(.principal, chico: true))
-                }
-                .padding(.top, 18)
-            }
-            .padding(18)
-            .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Color.papel))
-            .padding(.horizontal, 12)
-            .padding(.bottom, 12)
-        }
     }
 }

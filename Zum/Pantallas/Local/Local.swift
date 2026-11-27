@@ -147,7 +147,7 @@ struct LocalPantalla: View {
             celda(l.envioGratis ? "Gratis" : Formato.plata(l.envio), "Envío")
             Rectangle().fill(Color.linea).frame(width: 1)
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) { Icono("tilde", tamano: 15, trazo: 2.4); Text("Sin recargo").font(.tit(14)) }.foregroundStyle(Color.ok)
+                HStack(spacing: 4) { Icono("tilde", tamano: 15, trazo: 2.4); Text("Sin recargo").font(.tit(14)).lineLimit(1).minimumScaleFactor(0.8) }.foregroundStyle(Color.ok)
                 Text("Igual que en el local").font(.txt(12, 700)).foregroundStyle(Color.sec).lineLimit(1).minimumScaleFactor(0.8)
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
@@ -162,7 +162,7 @@ struct LocalPantalla: View {
     private func celda(_ a: String, _ b: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(a).font(.tit(16)).foregroundStyle(Color.texto).lineLimit(1).minimumScaleFactor(0.8)
-            Text(b).font(.txt(12, 700)).foregroundStyle(Color.sec)
+            Text(b).font(.txt(12, 700)).foregroundStyle(Color.sec).lineLimit(1).minimumScaleFactor(0.8)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)

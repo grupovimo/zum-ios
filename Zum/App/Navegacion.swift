@@ -126,6 +126,7 @@ struct DestinoModal: View {
             case .camaraReceta(let l): CamaraRecetaPantalla(localID: l)
             }
         }
+        .defaultScrollAnchor(Arranque.alFinal ? .bottom : nil)
         .capas()
     }
 }
@@ -140,6 +141,13 @@ struct PilaPestana<Raiz: View>: View {
         @Bindable var e = estado
         NavigationStack(path: Binding(get: { e.rutas[pestana] ?? [] }, set: { e.rutas[pestana] = $0 })) {
             raiz()
+                // Lo que mide la raíz ya incluye el lugar reservado para la barra (lo lee el test de humo).
+                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { Medidas.margenInferior[pestana] = $0 }
+                // La barra flota encima (overlay en AppPrincipal); el lugar se reserva acá, adentro de la pila:
+                // un safeAreaInset puesto afuera de la NavigationStack no le llega al contenido.
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    Color.clear.frame(height: BarraPestanas.alto).allowsHitTesting(false)
+                }
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: Ruta.self) { DestinoRuta(ruta: $0) }
         }
@@ -148,6 +156,8 @@ struct PilaPestana<Raiz: View>: View {
 
 /// La barra de pestañas del diseño (.tabs): papel translúcido, prendida en tomate, con el globito de Pedidos.
 struct BarraPestanas: View {
+    /// Alto de la barra sin el home indicator (su fondo sí lo cubre).
+    static let alto: CGFloat = 58
     @Environment(Estado.self) private var estado
 
     var body: some View {
@@ -156,7 +166,7 @@ struct BarraPestanas: View {
         }
         .padding(.horizontal, 8)
         .padding(.top, 8)
-        .frame(height: 58, alignment: .top)
+        .frame(height: Self.alto, alignment: .top)
         .background(alignment: .top) {
             Rectangle().fill(.ultraThinMaterial)
                 .overlay(Color.papel.opacity(0.85))
@@ -206,4 +216,12 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
     public func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         viewControllers.count > 1
     }
+}
+
+
+/// Medidas que dejan las vistas para los tests de humo (dónde termina el contenido, quién presenta el recorrido).
+@MainActor
+enum Medidas {
+    static var margenInferior: [Pestana: CGFloat] = [:]
+    static var recorridoEnLaRaiz = false
 }

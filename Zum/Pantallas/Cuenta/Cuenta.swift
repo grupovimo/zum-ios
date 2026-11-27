@@ -27,7 +27,7 @@ struct CuentaPantalla: View {
                     Separador()
                     nav("tarjeta", "Medios de pago", resumenMedios, .medios)
                     Separador()
-                    nav("corazon", "Favoritos", estado.favoritos.isEmpty ? "Ninguno todavía" : "\(estado.favoritos.count) locales", .favoritos)
+                    nav("corazon", "Favoritos", estado.favoritos.isEmpty ? "Ninguno todavía" : estado.favoritos.count == 1 ? "1 local" : "\(estado.favoritos.count) locales", .favoritos)
                     Separador()
                     nav("campana", "Avisos", "Estado del pedido, nada de spam", .avisos)
                 }

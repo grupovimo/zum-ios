@@ -29,6 +29,8 @@ struct ZumApp: App {
                 .preferredColorScheme(Apariencia(rawValue: apariencia)?.esquema)
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .tint(Color.tomateTexto)
+                // Para revisar el final de cada pantalla en las capturas (`-alFinal YES`).
+                .defaultScrollAnchor(Arranque.alFinal ? .bottom : nil)
                 .task {
                     if Arranque.sinConexion || Arranque.pantalla == "sin-conexion" { await estado.simularSinConexion(true) }
                     await estado.cargar()
@@ -95,12 +97,14 @@ struct AppPrincipal: View {
                 .opacity(estado.pestana == .cuenta ? 1 : 0)
                 .allowsHitTesting(estado.pestana == .cuenta)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .overlay(alignment: .bottom) {
             if (estado.rutas[estado.pestana] ?? []).isEmpty {
                 BarraPestanas().transition(.move(edge: .bottom))
             }
         }
         .animation(.easeInOut(duration: 0.22), value: (estado.rutas[estado.pestana] ?? []).isEmpty)
+        // El recorrido va en la raíz, arriba de las pestañas y de la barra: el velo tapa todo.
+        .overlay { CapaRecorrido() }
         .fullScreenCover(item: $e.cubierta) { DestinoModal(modal: $0).environment(estado) }
         .sheet(item: $e.hoja) { m in
             DestinoModal(modal: m)
@@ -134,6 +138,7 @@ enum Arranque {
     static var oscuro: Bool { argumento("oscuro") ?? false }
     static var cuentaNueva: Bool { argumento("cuentaNueva") ?? false }
     static var sinConexion: Bool { argumento("sinConexion") ?? false }
+    static var alFinal: Bool { argumento("alFinal") ?? false }
 
     private static func argumento(_ n: String) -> Bool? {
         let a = ProcessInfo.processInfo.arguments

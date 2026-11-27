@@ -65,7 +65,8 @@ struct CarritoFlujo: View {
                     }
                     .padding(.horizontal, 20).padding(.bottom, 20)
                 }
-                pie
+                // El pie reserva su lugar: el scroll llega hasta el final del resumen por encima de «Hoy pagás».
+                .safeAreaInset(edge: .bottom, spacing: 0) { pie }
             }
         } else {
             VStack(spacing: 0) {
@@ -165,42 +166,20 @@ struct CarritoFlujo: View {
     private var medios: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Pagás con").font(.tit(16)).foregroundStyle(Color.texto)
-            HStack(spacing: 8) {
-                tarjetaMedio(.zas, titulo: "zas", bajada: estado.medios.zasConectada ? "Saldo " + Formato.plata(estado.medios.zasSaldo) : "Conectar") {
-                    LogoZas(tamano: 22)
-                }
-                .layoutPriority(1.25)
-                tarjetaMedio(.tarjeta(estado.medios.principal?.id ?? ""), titulo: "Tarjeta", bajada: estado.medios.principal?.corto ?? "Agregar") {
-                    Icono("tarjeta", tamano: 22)
-                }
-                tarjetaMedio(.efectivo, titulo: "Efectivo", bajada: "Al recibir") { Icono("billete", tamano: 22) }
+            // Tres tarjetas iguales si entran enteras; si no (iPhone chico, letra grande), una lista de filas.
+            ViewThatFits(in: .horizontal) {
+                FilaIgual(espacio: 8) { opcionesMedio(fila: false) }
+                VStack(spacing: 8) { opcionesMedio(fila: true) }
             }
         }
     }
 
-    private func tarjetaMedio<I: View>(_ m: MedioElegido, titulo: String, bajada: String, @ViewBuilder icono: () -> I) -> some View {
-        let on = esMedio(m)
-        return Button { elegir(m) } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                icono().foregroundStyle(Color.texto).frame(height: 22)
-                Text(titulo).font(.txt(14.5, 800)).foregroundStyle(Color.texto).padding(.top, 6)
-                Text(bajada).font(.txt(12, 600)).foregroundStyle(Color.sec).lineLimit(1).minimumScaleFactor(0.75)
-            }
-            .padding(.horizontal, 10).padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(on ? Color.tomateSeleccion : Color.papel))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? Color.tomateBoton : Color.linea, lineWidth: on ? 2.5 : 1.5))
-            .overlay(alignment: .topTrailing) {
-                if on {
-                    Icono("tilde", tamano: 12, trazo: 3.2).foregroundStyle(.white)
-                        .frame(width: 18, height: 18).background(Circle().fill(Color.tomateBoton))
-                        .padding(10).transition(.scale.combined(with: .opacity))
-                }
-            }
-        }
-        .buttonStyle(Presionable(escala: 0.97))
-        .accessibilityLabel(titulo + ", " + bajada)
-        .accessibilityAddTraits(on ? .isSelected : [])
+    @ViewBuilder private func opcionesMedio(fila: Bool) -> some View {
+        OpcionMedio(titulo: "zas", bajada: estado.medios.zasConectada ? "Saldo " + Formato.plata(estado.medios.zasSaldo) : "Conectar",
+                    on: esMedio(.zas), fila: fila) { elegir(.zas) } icono: { LogoZas(tamano: 22) }
+        OpcionMedio(titulo: "Tarjeta", bajada: estado.medios.principal?.corto ?? "Agregar",
+                    on: esMedio(.tarjeta("")), fila: fila) { elegir(.tarjeta(estado.medios.principal?.id ?? "")) } icono: { Icono("tarjeta", tamano: 22) }
+        OpcionMedio(titulo: "Efectivo", bajada: "Al recibir", on: esMedio(.efectivo), fila: fila) { elegir(.efectivo) } icono: { Icono("billete", tamano: 22) }
     }
 
     private func esMedio(_ m: MedioElegido) -> Bool {
@@ -541,5 +520,67 @@ struct BotonContorno: ButtonStyle {
             .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed ? 0.975 : 1)
             .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+
+/// Una forma de pago: tarjeta (en la fila de tres) o fila (en la lista). El texto nunca se parte.
+private struct OpcionMedio<I: View>: View {
+    let titulo: String
+    let bajada: String
+    let on: Bool
+    let fila: Bool
+    let accion: () -> Void
+    @ViewBuilder let icono: () -> I
+
+    var body: some View {
+        Button(action: accion) { contenido }
+            .buttonStyle(Presionable(escala: 0.97))
+            .accessibilityLabel(titulo + ", " + bajada)
+            .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    @ViewBuilder private var contenido: some View {
+        if fila {
+            HStack(spacing: 12) {
+                icono().foregroundStyle(Color.texto).frame(width: 26, height: 22)
+                textos
+                Spacer(minLength: 8)
+                tilde.opacity(on ? 1 : 0)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(MarcoMedio(on: on))
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                icono().foregroundStyle(Color.texto).frame(height: 22)
+                textos.padding(.top, 6)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .modifier(MarcoMedio(on: on))
+            .overlay(alignment: .topTrailing) { if on { tilde.padding(10).transition(.scale.combined(with: .opacity)) } }
+        }
+    }
+
+    private var textos: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(titulo).font(.txt(14.5, 800)).foregroundStyle(Color.texto).lineLimit(1).fixedSize()
+            Text(bajada).font(.txt(12, 600)).foregroundStyle(Color.sec).lineLimit(1).fixedSize()
+        }
+    }
+
+    private var tilde: some View {
+        Icono("tilde", tamano: 12, trazo: 3.2).foregroundStyle(.white)
+            .frame(width: 18, height: 18).background(Circle().fill(Color.tomateBoton))
+    }
+}
+
+private struct MarcoMedio: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        content
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(on ? Color.tomateSeleccion : Color.papel))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? Color.tomateBoton : Color.linea, lineWidth: on ? 2.5 : 1.5))
     }
 }
