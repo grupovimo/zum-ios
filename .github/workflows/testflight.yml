@@ -4,6 +4,11 @@
 name: testflight
 on:
   workflow_dispatch:
+    inputs:
+      subir:
+        description: Firmar y subir a TestFlight (si no, sólo compila y corre los tests)
+        type: boolean
+        default: true
 
 concurrency:
   group: testflight
@@ -29,6 +34,7 @@ jobs:
             -destination "platform=iOS Simulator,name=$SIM" CODE_SIGNING_ALLOWED=NO CODE_SIGN_STYLE=Automatic PROVISIONING_PROFILE_SPECIFIER= CODE_SIGN_IDENTITY= \
             test | tee test.log | xcbeautify --renderer github-actions
       - name: Clave de App Store Connect, certificado y perfil
+        if: inputs.subir
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           DIST_P12: ${{ secrets.DIST_P12 }}
@@ -52,6 +58,7 @@ jobs:
             printf '%s' "$PERFIL_APP" | base64 --decode > "$d/zum-appstore.mobileprovision"
           done
       - name: Archive firmado
+        if: inputs.subir
         run: |
           set -o pipefail
           NUMERO=$(TZ=America/Argentina/Buenos_Aires date +%y%m%d%H%M)
@@ -60,6 +67,7 @@ jobs:
             CURRENT_PROJECT_VERSION=$NUMERO DEVELOPMENT_TEAM=M6935MSNQB \
             archive | tee archive.log | xcbeautify --renderer github-actions
       - name: Subir a TestFlight
+        if: inputs.subir
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
